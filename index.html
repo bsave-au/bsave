@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>bsave – Smarter Bills, Automatically</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink:       #0D1B2A;
+    --teal:      #0A7E6E;
+    --teal-lt:   #0FA88E;
+    --teal-pale: #E6F4F2;
+    --teal-glow: rgba(10,126,110,.12);
+    --amber:     #D4860A;
+    --white:     #FFFFFF;
+    --grey-50:   #F7F8FA;
+    --grey-100:  #EAECF0;
+    --grey-400:  #9AA3B0;
+    --grey-700:  #3D4653;
+    --radius:    12px;
+    --radius-lg: 20px;
+    --shadow:    0 4px 24px rgba(13,27,42,.08);
+    --shadow-lg: 0 16px 56px rgba(13,27,42,.13);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 18px;
+    color: var(--ink);
+    background: var(--white);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* ─── TRAVELING DOT TRACK ─── */
+  .track {
+    position: fixed;
+    top: 0; right: 48px;
+    width: 1px;
+    height: 100vh;
+    background: linear-gradient(to bottom,
+      transparent 0%,
+      var(--grey-100) 15%,
+      var(--grey-100) 85%,
+      transparent 100%);
+    z-index: 90;
+    pointer-events: none;
+  }
+  .track-dot {
+    position: absolute;
+    left: 50%; transform: translateX(-50%);
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--teal);
+    box-shadow: 0 0 0 3px rgba(10,126,110,.15), 0 0 12px rgba(10,126,110,.4);
+    animation: travel 6s ease-in-out infinite;
+  }
+  .track-dot::after {
+    content: '';
+    position: absolute;
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    border: 1px solid rgba(10,126,110,.25);
+    animation: ring-pulse 6s ease-in-out infinite;
+  }
+  @keyframes travel {
+    0%   { top: 15%; opacity: 0; }
+    8%   { opacity: 1; }
+    92%  { opacity: 1; }
+    100% { top: 85%; opacity: 0; }
+  }
+  @keyframes ring-pulse {
+    0%, 100% { opacity: .6; transform: translate(-50%,-50%) scale(1); }
+    50%       { opacity: .2; transform: translate(-50%,-50%) scale(1.6); }
+  }
+
+  /* ─── NAV ─── */
+  nav {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(255,255,255,.94);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--grey-100);
+    padding: 0 5%;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 72px;
+  }
+  .nav-logo {
+    font-family: 'DM Serif Display', serif;
+    font-size: 28px; letter-spacing: -.5px;
+    color: var(--teal); text-decoration: none;
+  }
+  .nav-logo span { color: var(--ink); }
+  .nav-links { display: flex; gap: 36px; list-style: none; }
+  .nav-links a {
+    text-decoration: none; color: var(--grey-700);
+    font-size: 16px; font-weight: 500;
+    transition: color .2s;
+  }
+  .nav-links a:hover { color: var(--teal); }
+  .nav-cta {
+    background: var(--teal); color: var(--white);
+    border: none; border-radius: 50px;
+    padding: 12px 28px; font-size: 16px; font-weight: 600;
+    cursor: pointer; transition: background .2s, transform .15s;
+    font-family: 'DM Sans', sans-serif;
+    text-decoration: none;
+  }
+  .nav-cta:hover { background: var(--teal-lt); transform: translateY(-1px); }
+
+  /* ─── HERO ─── */
+  .hero {
+    min-height: 90vh;
+    display: grid; grid-template-columns: 1fr 1fr;
+    align-items: center; gap: 60px;
+    padding: 80px 5% 60px;
+    background: linear-gradient(140deg, var(--white) 55%, var(--teal-pale) 100%);
+    position: relative; overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute; right: -80px; top: -80px;
+    width: 480px; height: 480px;
+    background: radial-gradient(circle, rgba(10,126,110,.07) 0%, transparent 70%);
+    border-radius: 50%; pointer-events: none;
+  }
+
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--teal-pale); color: var(--teal);
+    border: 1px solid rgba(10,126,110,.2);
+    border-radius: 50px; padding: 8px 18px;
+    font-size: 14px; font-weight: 600;
+    margin-bottom: 28px;
+    animation: fadeUp .6s ease both;
+  }
+  .badge-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--teal);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity:1; transform:scale(1); }
+    50%      { opacity:.4; transform:scale(1.4); }
+  }
+
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(38px, 5vw, 64px);
+    line-height: 1.08; letter-spacing: -.5px;
+    color: var(--ink);
+    animation: fadeUp .6s .1s ease both;
+  }
+  h1 em { font-style: italic; color: var(--teal); }
+
+  .hero p.lead {
+    font-size: clamp(16px, 1.7vw, 20px);
+    color: var(--grey-700);
+    margin: 24px 0 40px; max-width: 520px;
+    font-weight: 400; line-height: 1.7;
+    animation: fadeUp .6s .2s ease both;
+  }
+
+  .hero-actions {
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+    animation: fadeUp .6s .3s ease both;
+  }
+  .btn-primary {
+    background: var(--teal); color: white;
+    border: none; border-radius: 50px;
+    padding: 18px 36px; font-size: 18px; font-weight: 600;
+    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    transition: all .2s; display: inline-flex; align-items: center; gap: 10px;
+    text-decoration: none;
+  }
+  .btn-primary:hover { background: var(--teal-lt); transform: translateY(-2px); box-shadow: 0 8px 28px rgba(10,126,110,.22); }
+  .btn-secondary {
+    background: transparent; color: var(--ink);
+    border: 2px solid var(--grey-100); border-radius: 50px;
+    padding: 16px 32px; font-size: 18px; font-weight: 500;
+    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    transition: all .2s; text-decoration: none;
+  }
+  .btn-secondary:hover { border-color: var(--teal); color: var(--teal); }
+
+  .free-signal {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 14px; color: var(--grey-400);
+    margin-top: 20px;
+    animation: fadeUp .6s .4s ease both;
+  }
+  .free-tag {
+    background: var(--teal-pale);
+    border: 1px solid rgba(10,126,110,.2);
+    color: var(--teal); border-radius: 50px;
+    padding: 3px 12px; font-size: 12px; font-weight: 700;
+    letter-spacing: .4px; text-transform: uppercase;
+  }
+
+  /* hero card */
+  .hero-visual { animation: fadeUp .8s .2s ease both; }
+  .savings-card {
+    background: white;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    padding: 36px; position: relative; overflow: hidden;
+  }
+  .savings-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--teal), var(--teal-lt));
+  }
+  .card-label {
+    font-size: 13px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 1px;
+    color: var(--grey-400); margin-bottom: 8px;
+  }
+  .savings-amount {
+    font-family: 'DM Serif Display', serif;
+    font-size: 56px; color: var(--teal); line-height: 1;
+  }
+  .savings-amount sup { font-size: 28px; }
+  .savings-sub { font-size: 15px; color: var(--grey-400); margin-top: 6px; }
+  hr.divider { border: none; border-top: 1px solid var(--grey-100); margin: 24px 0; }
+  .plan-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .plan-item {
+    background: var(--grey-50);
+    border-radius: var(--radius); padding: 16px;
+  }
+  .plan-item.new-plan {
+    background: var(--teal-pale);
+    border: 1.5px solid rgba(10,126,110,.2);
+  }
+  .plan-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--grey-400); margin-bottom: 6px; }
+  .plan-item.new-plan .plan-tag { color: var(--teal); }
+  .plan-name { font-size: 15px; font-weight: 600; }
+  .plan-cost { font-family: 'DM Mono', monospace; font-size: 20px; font-weight: 500; margin-top: 4px; }
+  .plan-item.new-plan .plan-cost { color: var(--teal); }
+  .badge-row { display: flex; gap: 8px; margin-top: 24px; flex-wrap: wrap; }
+  .trust-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--grey-50); border: 1px solid var(--grey-100);
+    border-radius: 50px; padding: 6px 14px;
+    font-size: 12px; font-weight: 600; color: var(--grey-700);
+  }
+  .trust-badge.teal { background: var(--teal-pale); border-color: rgba(10,126,110,.2); color: var(--teal); }
+
+  /* ─── MARQUEE ─── */
+  .marquee-strip {
+    border-top: 1px solid var(--grey-100);
+    border-bottom: 1px solid var(--grey-100);
+    background: var(--grey-50);
+    padding: 16px 0; overflow: hidden;
+  }
+  .marquee-track {
+    display: flex; gap: 56px;
+    animation: marquee 28s linear infinite;
+    width: max-content;
+  }
+  .marquee-item {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; font-weight: 600;
+    color: var(--grey-400); white-space: nowrap;
+    letter-spacing: .5px; text-transform: uppercase;
+  }
+  .marquee-item .mdot {
+    width: 4px; height: 4px; border-radius: 50%;
+    background: var(--teal); flex-shrink: 0; opacity: .5;
+  }
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-50%); }
+  }
+
+  /* ─── STATS ─── */
+  .stats {
+    background: var(--ink);
+    padding: 64px 5%;
+    display: grid; grid-template-columns: repeat(4,1fr); gap: 40px;
+  }
+  .stat-item { text-align: center; }
+  .stat-num {
+    font-family: 'DM Serif Display', serif;
+    font-size: 44px; color: var(--white); line-height: 1;
+  }
+  .stat-num em { color: var(--teal-lt); font-style: normal; }
+  .stat-desc { font-size: 15px; color: rgba(255,255,255,.45); margin-top: 8px; }
+
+  /* ─── HOW IT WORKS ─── */
+  .how { padding: 100px 5%; background: var(--white); }
+  .section-label {
+    font-size: 13px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1.5px;
+    color: var(--teal); margin-bottom: 16px;
+  }
+  .section-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(30px, 4vw, 48px);
+    color: var(--ink); line-height: 1.15; max-width: 600px;
+  }
+  .steps {
+    display: grid; grid-template-columns: repeat(3,1fr);
+    gap: 28px; margin-top: 60px; position: relative;
+  }
+  .steps::before {
+    content: '';
+    position: absolute; top: 38px;
+    left: calc(16.67% + 20px); right: calc(16.67% + 20px);
+    height: 1px;
+    background: linear-gradient(90deg, var(--teal), var(--teal-lt));
+    opacity: .3; z-index: 0;
+  }
+  .step {
+    background: var(--grey-50); border-radius: var(--radius-lg);
+    padding: 40px 32px; position: relative; z-index: 1;
+    border: 1px solid transparent;
+    transition: transform .2s, box-shadow .2s, border-color .2s;
+    cursor: default;
+  }
+  .step:hover {
+    transform: translateY(-5px);
+    box-shadow: var(--shadow-lg);
+    border-color: rgba(10,126,110,.12);
+  }
+  .step-num {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: var(--teal); color: white;
+    font-family: 'DM Serif Display', serif; font-size: 22px;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 24px;
+  }
+  .step h3 { font-size: 20px; font-weight: 600; margin-bottom: 12px; }
+  .step p  { font-size: 16px; color: var(--grey-700); }
+
+  /* ─── CALCULATOR ─── */
+  .calculator { padding: 100px 5%; background: var(--grey-50); }
+  .calc-inner  { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; align-items: center; }
+  .calc-card {
+    background: white; border-radius: var(--radius-lg);
+    padding: 48px; box-shadow: var(--shadow);
+  }
+  .calc-card h3 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 28px; margin-bottom: 32px;
+  }
+  .slider-group { margin-bottom: 30px; }
+  .slider-label {
+    display: flex; justify-content: space-between;
+    font-size: 16px; font-weight: 500; margin-bottom: 12px;
+  }
+  .slider-label span { font-family: 'DM Mono', monospace; color: var(--teal); font-weight: 600; }
+  input[type=range] {
+    width: 100%; appearance: none; height: 5px; border-radius: 3px;
+    background: linear-gradient(90deg, var(--teal) var(--pct,40%), var(--grey-100) var(--pct,40%));
+    outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    appearance: none; width: 22px; height: 22px; border-radius: 50%;
+    background: white; border: 3px solid var(--teal);
+    box-shadow: 0 2px 8px rgba(10,126,110,.25); cursor: pointer;
+  }
+  .calc-result {
+    background: var(--teal-pale); border-radius: var(--radius);
+    padding: 24px; margin-top: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .calc-result .label { font-size: 15px; color: var(--grey-700); }
+  .calc-result .label .sub { font-size: 12px; color: var(--grey-400); margin-top: 2px; }
+  .calc-result .amount {
+    font-family: 'DM Serif Display', serif;
+    font-size: 38px; color: var(--teal);
+  }
+  .calc-content p { font-size: 17px; color: var(--grey-700); line-height: 1.7; }
+  .calc-content p + p { margin-top: 16px; }
+
+  .free-callout {
+    display: flex; gap: 14px; align-items: flex-start;
+    background: white; border: 1px solid rgba(10,126,110,.15);
+    border-radius: var(--radius); padding: 20px 22px; margin-top: 28px;
+    box-shadow: var(--shadow);
+  }
+  .free-callout .fc-icon { font-size: 22px; flex-shrink: 0; margin-top: 2px; }
+  .free-callout h4 { font-size: 16px; font-weight: 600; color: var(--teal); margin-bottom: 4px; }
+  .free-callout p  { font-size: 14px; color: var(--grey-700); }
+
+  /* ─── SECURITY ─── */
+  .security { padding: 100px 5%; background: var(--ink); color: white; }
+  .security-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; align-items: center; }
+  .security h2 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(28px, 3.5vw, 44px); line-height: 1.2; margin-bottom: 20px;
+  }
+  .security h2 em { color: var(--teal-lt); font-style: italic; }
+  .security > .security-inner > div > p {
+    color: rgba(255,255,255,.6); font-size: 17px; line-height: 1.7;
+  }
+  .cert-strip { display: flex; gap: 10px; margin-top: 32px; flex-wrap: wrap; }
+  .cert-pill {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(10,126,110,.15);
+    border: 1px solid rgba(15,168,142,.25);
+    border-radius: 50px; padding: 9px 18px;
+    font-size: 13px; font-weight: 600; color: var(--teal-lt);
+  }
+  .security-features { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .sec-feat {
+    background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: var(--radius); padding: 24px;
+    transition: border-color .2s;
+  }
+  .sec-feat:hover { border-color: rgba(15,168,142,.2); }
+  .sec-feat .icon { font-size: 26px; margin-bottom: 12px; }
+  .sec-feat h4 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .sec-feat p  { font-size: 13px; color: rgba(255,255,255,.45); line-height: 1.6; }
+
+  /* ─── VISION ─── */
+  .vision { padding: 100px 5%; background: var(--grey-50); }
+  .vision-header { max-width: 640px; margin-bottom: 60px; }
+  .vision-header p { font-size: 17px; color: var(--grey-700); margin-top: 16px; line-height: 1.7; }
+  .vision-grid {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 24px;
+  }
+  .vision-card {
+    background: white; border-radius: var(--radius-lg);
+    padding: 40px 32px;
+    border: 1px solid var(--grey-100);
+    border-top: 3px solid var(--grey-100);
+    transition: transform .2s, box-shadow .2s, border-top-color .2s;
+    cursor: default;
+  }
+  .vision-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-lg);
+  }
+  .vision-card.live { border-top-color: var(--teal); }
+  .vision-card .phase-label {
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--grey-400); margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .vision-card.live .phase-label { color: var(--teal); }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--teal); animation: pulse 2s infinite;
+  }
+  .vision-card h3 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 22px; margin-bottom: 12px;
+  }
+  .vision-card p { font-size: 15px; color: var(--grey-700); line-height: 1.7; }
+  .soon-tag {
+    display: inline-block; margin-top: 18px;
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .8px;
+    color: var(--amber);
+    background: #FDF3E0; border: 1px solid #F5D9A0;
+    border-radius: 50px; padding: 4px 12px;
+  }
+
+  /* ─── FAQ ─── */
+  .faq { padding: 100px 5%; background: white; display: grid; grid-template-columns: 1fr 2fr; gap: 80px; }
+  .faq-item {
+    background: var(--grey-50); border-radius: var(--radius);
+    margin-bottom: 10px; overflow: hidden;
+    border: 1px solid var(--grey-100);
+  }
+  .faq-q {
+    padding: 22px 28px; font-size: 17px; font-weight: 600;
+    cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+    transition: background .15s; user-select: none; gap: 20px;
+  }
+  .faq-q:hover { background: var(--teal-pale); }
+  .faq-q .arrow { font-size: 20px; color: var(--teal); transition: transform .25s; flex-shrink: 0; }
+  .faq-item.open .faq-q .arrow { transform: rotate(180deg); }
+  .faq-a { max-height: 0; overflow: hidden; transition: max-height .3s ease; }
+  .faq-item.open .faq-a { max-height: 300px; }
+  .faq-a p { padding: 0 28px 22px; font-size: 16px; color: var(--grey-700); line-height: 1.7; }
+
+  /* ─── CTA ─── */
+  .cta-section {
+    background: linear-gradient(135deg, var(--teal) 0%, #065446 100%);
+    padding: 100px 5%; text-align: center; position: relative; overflow: hidden;
+  }
+  .cta-section::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 20% 50%, rgba(255,255,255,.06) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 50%, rgba(255,255,255,.06) 0%, transparent 60%);
+  }
+  .cta-section > * { position: relative; z-index: 1; }
+  .cta-section h2 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(32px, 5vw, 56px); color: white; margin-bottom: 20px; line-height: 1.15;
+  }
+  .cta-section p { font-size: 19px; color: rgba(255,255,255,.75); max-width: 560px; margin: 0 auto 40px; }
+  .btn-white {
+    background: white; color: var(--teal);
+    border: none; border-radius: 50px;
+    padding: 20px 44px; font-size: 19px; font-weight: 700;
+    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    transition: all .2s; display: inline-flex; align-items: center; gap: 10px;
+    text-decoration: none;
+  }
+  .btn-white:hover { transform: translateY(-3px); box-shadow: 0 14px 36px rgba(0,0,0,.18); }
+  .cta-note { font-size: 14px; color: rgba(255,255,255,.45); margin-top: 20px; }
+
+  /* ─── FOOTER ─── */
+  footer { background: var(--ink); padding: 64px 5% 40px; color: rgba(255,255,255,.45); }
+  .footer-inner { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 48px; margin-bottom: 48px; }
+  .footer-brand .nav-logo { display: block; margin-bottom: 14px; color: white; font-size: 24px; }
+  .footer-brand p { font-size: 14px; line-height: 1.7; max-width: 280px; }
+  .footer-col h4 { color: white; font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+  .footer-col ul { list-style: none; }
+  .footer-col li { margin-bottom: 10px; }
+  .footer-col a { color: rgba(255,255,255,.45); text-decoration: none; font-size: 14px; transition: color .15s; }
+  .footer-col a:hover { color: var(--teal-lt); }
+  .footer-bottom {
+    border-top: 1px solid rgba(255,255,255,.08); padding-top: 28px;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 16px; font-size: 13px;
+  }
+
+  /* ─── ANIMATIONS ─── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ─── RESPONSIVE ─── */
+  @media(max-width:960px){
+    .hero            { grid-template-columns: 1fr; padding: 60px 5%; }
+    .hero-visual     { display: none; }
+    .stats           { grid-template-columns: repeat(2,1fr); }
+    .steps           { grid-template-columns: 1fr; }
+    .steps::before   { display: none; }
+    .calc-inner      { grid-template-columns: 1fr; }
+    .security-inner  { grid-template-columns: 1fr; gap: 48px; }
+    .vision-grid     { grid-template-columns: 1fr; }
+    .faq             { grid-template-columns: 1fr; gap: 40px; }
+    .footer-inner    { grid-template-columns: 1fr 1fr; gap: 32px; }
+    nav .nav-links   { display: none; }
+    .track           { display: none; }
+  }
+  @media(max-width:600px){
+    .stats           { grid-template-columns: 1fr 1fr; }
+    .footer-inner    { grid-template-columns: 1fr; }
+    .security-features { grid-template-columns: 1fr; }
+    .plan-compare    { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- TRAVELING DOT TRACK -->
+<div class="track"><div class="track-dot"></div></div>
+
+<!-- NAV -->
+<nav>
+  <a class="nav-logo" href="#">bsave<span></span></a>
+  <ul class="nav-links">
+    <li><a href="#how">How it works</a></li>
+    <li><a href="#savings">Savings</a></li>
+    <li><a href="#security">Security</a></li>
+    <li><a href="#vision">Vision</a></li>
+  </ul>
+  <a href="#" class="nav-cta">Get started — free</a>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div>
+    <div class="hero-badge">
+      <span class="badge-dot"></span>
+      Now live across Australia
+    </div>
+    <h1>Your bills,<br><em>automatically</em><br>optimised.</h1>
+    <p class="lead">bsave finds the best deal on your energy, and soon every utility — then switches you automatically. No fees. No subscriptions. Just savings, straight to your pocket.</p>
+    <div class="hero-actions">
+      <a href="#" class="btn-primary">
+        Start saving — it's free
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </a>
+      <a href="#how" class="btn-secondary">See how it works</a>
+    </div>
+    <div class="free-signal">
+      <span class="free-tag">100% Free</span>
+      No subscription &nbsp;·&nbsp; No success fee &nbsp;·&nbsp; No credit card
+    </div>
+  </div>
+
+  <div class="hero-visual">
+    <div class="savings-card">
+      <p class="card-label">Saving identified for you</p>
+      <div class="savings-amount"><sup>$</sup>312</div>
+      <p class="savings-sub">Estimated annual saving on your energy plan</p>
+      <hr class="divider">
+      <div class="plan-compare">
+        <div class="plan-item">
+          <p class="plan-tag">Your current plan</p>
+          <p class="plan-name">Origin Basic</p>
+          <p class="plan-cost">$1,824<small style="font-size:13px;color:var(--grey-400)">/yr</small></p>
+        </div>
+        <div class="plan-item new-plan">
+          <p class="plan-tag">✦ Best match</p>
+          <p class="plan-name">AGL Essentials</p>
+          <p class="plan-cost">$1,512<small style="font-size:13px">/yr</small></p>
+        </div>
+      </div>
+      <div class="badge-row">
+        <span class="trust-badge teal">🔒 CDR Secured</span>
+        <span class="trust-badge">✓ AFCA Member</span>
+        <span class="trust-badge">⚡ Solar ready</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- MARQUEE -->
+<div class="marquee-strip">
+  <div class="marquee-track">
+    <div class="marquee-item"><span class="mdot"></span>AGL</div>
+    <div class="marquee-item"><span class="mdot"></span>Origin Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>EnergyAustralia</div>
+    <div class="marquee-item"><span class="mdot"></span>Alinta Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>Powershop</div>
+    <div class="marquee-item"><span class="mdot"></span>Red Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>Momentum Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>Tango Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>ReAmped Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>GloBird Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>Dodo Power & Gas</div>
+    <div class="marquee-item"><span class="mdot"></span>OVO Energy</div>
+    <!-- duplicate for seamless loop -->
+    <div class="marquee-item"><span class="mdot"></span>AGL</div>
+    <div class="marquee-item"><span class="mdot"></span>Origin Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>EnergyAustralia</div>
+    <div class="marquee-item"><span class="mdot"></span>Alinta Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>Powershop</div>
+    <div class="marquee-item"><span class="mdot"></span>Red Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>Momentum Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>Tango Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>ReAmped Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>GloBird Energy</div>
+    <div class="marquee-item"><span class="mdot"></span>Dodo Power & Gas</div>
+    <div class="marquee-item"><span class="mdot"></span>OVO Energy</div>
+  </div>
+</div>
+
+<!-- STATS -->
+<section class="stats">
+  <div class="stat-item">
+    <div class="stat-num"><em>$312</em></div>
+    <p class="stat-desc">Average annual saving per household</p>
+  </div>
+  <div class="stat-item">
+    <div class="stat-num"><em>40+</em></div>
+    <p class="stat-desc">Energy retailers compared in real time</p>
+  </div>
+  <div class="stat-item">
+    <div class="stat-num"><em>Free</em></div>
+    <p class="stat-desc">Always free for customers — no catch</p>
+  </div>
+  <div class="stat-item">
+    <div class="stat-num"><em>2 min</em></div>
+    <p class="stat-desc">Average time to complete your switch</p>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="how" id="how">
+  <p class="section-label">How it works</p>
+  <h2 class="section-title">Three steps to a cheaper bill</h2>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">1</div>
+      <h3>Connect your account</h3>
+      <p>Upload your latest bill or connect securely using Australia's Consumer Data Right framework. bsave reads your actual usage — never a rough estimate. Your data is never sold.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">2</div>
+      <h3>bsave finds your best deal</h3>
+      <p>We compare your profile against live offers from 40+ retailers — electricity, gas, solar, and bundles. You see real costs, not marketing claims. Every eligible plan, ranked for you.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">3</div>
+      <h3>We switch you — and keep watching</h3>
+      <p>Once you approve, bsave manages the entire transfer. No forms, no hold music. Your dashboard then continuously monitors the market and alerts you when a better deal appears.</p>
+    </div>
+  </div>
+</section>
+
+<!-- CALCULATOR -->
+<section class="calculator" id="savings">
+  <div class="calc-inner">
+    <div class="calc-card">
+      <h3>Estimate your saving</h3>
+      <div class="slider-group">
+        <div class="slider-label">Household size <span id="hh-val">3 people</span></div>
+        <input type="range" id="hh" min="1" max="6" value="3" oninput="calc()">
+      </div>
+      <div class="slider-group">
+        <div class="slider-label">Annual usage <span id="kw-val">6,000 kWh</span></div>
+        <input type="range" id="kw" min="2000" max="20000" step="500" value="6000" oninput="calc()">
+      </div>
+      <div class="slider-group">
+        <div class="slider-label">Current annual bill <span id="bill-val">$1,800</span></div>
+        <input type="range" id="bill" min="800" max="5000" step="100" value="1800" oninput="calc()">
+      </div>
+      <div class="calc-result">
+        <div class="label">
+          Estimated annual saving
+          <div class="sub">100% yours — bsave is free</div>
+        </div>
+        <div class="amount" id="calc-output">$270</div>
+      </div>
+    </div>
+
+    <div class="calc-content">
+      <p class="section-label">Savings calculator</p>
+      <h2 class="section-title">See what you could save this year</h2>
+      <p style="margin-top:16px">Australian households overpay on energy by an average of 18–24% simply because they haven't switched recently. bsave uses your real usage data — not generic estimates — to find and execute the best available deal.</p>
+      <div class="free-callout">
+        <div class="fc-icon">🎁</div>
+        <div>
+          <h4>Completely free for customers</h4>
+          <p>bsave earns a referral fee from retailers when you switch — the same model used by comparison sites. You keep 100% of the saving. No subscription, no success fee, no catch.</p>
+        </div>
+      </div>
+      <a href="#" class="btn-primary" style="margin-top:32px">
+        Start saving today
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- SECURITY -->
+<section class="security" id="security">
+  <div class="security-inner">
+    <div>
+      <p class="section-label" style="color:var(--teal-lt)">Bank-grade security</p>
+      <h2>Your data is <em>yours</em>.<br>We just borrow it.</h2>
+      <p>bsave is an accredited Consumer Data Right (CDR) participant — the Australian government's open data standard. Your data is accessed only with your explicit consent, protected by the same infrastructure that secures your bank account. Revoke access at any moment.</p>
+      <div class="cert-strip">
+        <div class="cert-pill">✓ CDR Accredited</div>
+        <div class="cert-pill">✓ AFCA Member</div>
+        <div class="cert-pill">✓ AES-256 Encrypted</div>
+        <div class="cert-pill">✓ ISO 27001 Aligned</div>
+      </div>
+    </div>
+    <div class="security-features">
+      <div class="sec-feat">
+        <div class="icon">🔐</div>
+        <h4>End-to-end encryption</h4>
+        <p>All data in transit and at rest uses AES-256 — the same standard as Australian banking infrastructure.</p>
+      </div>
+      <div class="sec-feat">
+        <div class="icon">✅</div>
+        <h4>Consent-first access</h4>
+        <p>We only access your data after you explicitly authorise it. Revoke access instantly from your dashboard.</p>
+      </div>
+      <div class="sec-feat">
+        <div class="icon">🗑️</div>
+        <h4>Automatic data deletion</h4>
+        <p>Your CDR data is deleted once your switch is complete. We store only what is needed, only for as long as needed.</p>
+      </div>
+      <div class="sec-feat">
+        <div class="icon">🔍</div>
+        <h4>Full audit trail</h4>
+        <p>Every consent grant, data access, and switch action is timestamped and viewable from your dashboard.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- VISION -->
+<section class="vision" id="vision">
+  <div class="vision-header">
+    <p class="section-label">Where we're headed</p>
+    <h2 class="section-title">Starting with energy.<br>Built for every bill.</h2>
+    <p>bsave is designed from the ground up to grow with Australia's Consumer Data Right. As the framework expands across utilities, insurance, and banking, so does bsave — one platform, optimising everything you pay for.</p>
+  </div>
+  <div class="vision-grid">
+    <div class="vision-card live">
+      <div class="phase-label"><span class="live-dot"></span> Live now</div>
+      <h3>Energy</h3>
+      <p>Electricity, gas, solar feed-in, and bundled plans. bsave compares 40+ retailers against your real usage and switches you automatically — free.</p>
+    </div>
+    <div class="vision-card">
+      <div class="phase-label">Coming 2026</div>
+      <h3>Telco & internet</h3>
+      <p>Mobile, broadband, and home phone plans. As CDR expands to telco, bsave will apply the same approach — your usage, your best deal, automatically.</p>
+      <span class="soon-tag">Coming soon</span>
+    </div>
+    <div class="vision-card">
+      <div class="phase-label">The road ahead</div>
+      <h3>Insurance & banking</h3>
+      <p>Home insurance, health insurance, mortgages, savings accounts. The same technology. The same principle. One platform for every recurring bill in your life.</p>
+      <span class="soon-tag">Future vision</span>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="faq" id="faq">
+  <div>
+    <p class="section-label">Questions</p>
+    <h2 class="section-title">Common questions</h2>
+    <p style="color:var(--grey-700);margin-top:16px;font-size:16px">Our support team is available via live chat 8am–8pm, every day.</p>
+    <a href="#" class="btn-primary" style="margin-top:28px;font-size:16px">Chat with us</a>
+  </div>
+  <div>
+    <div class="faq-item">
+      <div class="faq-q" onclick="faq(this)">Is bsave really free? <span class="arrow">▾</span></div>
+      <div class="faq-a"><p>Yes, completely. bsave earns a referral arrangement with the retailer when you switch — the same model used by comparison sites like finder.com.au. You keep 100% of your saving. There is no subscription, no success fee, and no hidden charges of any kind.</p></div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q" onclick="faq(this)">How does bsave access my energy data? <span class="arrow">▾</span></div>
+      <div class="faq-a"><p>bsave uses Australia's Consumer Data Right (CDR) — the same secure, government-mandated framework used by the major banks. You give explicit consent, we access only what's needed, and you can revoke access at any time from your dashboard.</p></div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q" onclick="faq(this)">What is the cooling-off period? <span class="arrow">▾</span></div>
+      <div class="faq-a"><p>Australian law gives you 10 business days to change your mind after signing up with a new energy retailer. If you cancel within this period, the switch is reversed at no cost to you.</p></div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q" onclick="faq(this)">Does bsave work in my state? <span class="arrow">▾</span></div>
+      <div class="faq-a"><p>bsave covers all Australian states and territories — NSW, VIC, QLD, SA, WA, TAS, ACT, and NT. Available plans vary by location, but we always show every eligible offer in your area.</p></div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q" onclick="faq(this)">Can I stop using bsave? <span class="arrow">▾</span></div>
+      <div class="faq-a"><p>Yes, at any time. Simply go to your account settings and revoke consent. Because there's no subscription, there's nothing to cancel. You're always in complete control of your account and your data.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-section">
+  <h2>Stop overpaying.<br>Start saving today.</h2>
+  <p>It takes less than 3 minutes. No credit card, no subscription, no catch.</p>
+  <a href="#" class="btn-white">
+    Get started — it's free
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+  </a>
+  <p class="cta-note">CDR Accredited &nbsp;·&nbsp; AFCA Member &nbsp;·&nbsp; 10-day cooling-off &nbsp;·&nbsp; Cancel any time</p>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <a class="nav-logo" href="#" style="font-family:'DM Serif Display',serif;font-size:26px;color:white;text-decoration:none">bsave</a>
+      <p>bsave helps Australians automatically find and switch to the best deal on their energy bills — and soon every other recurring bill in their life. Always free.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Product</h4>
+      <ul>
+        <li><a href="#">How it works</a></li>
+        <li><a href="#">Savings calculator</a></li>
+        <li><a href="#">Dashboard</a></li>
+        <li><a href="#">For business</a></li>
+      </ul>
+    </div>
+    <div class="footer-col">
+      <h4>Company</h4>
+      <ul>
+        <li><a href="#">About bsave</a></li>
+        <li><a href="#">Security</a></li>
+        <li><a href="#">Vision</a></li>
+        <li><a href="#">Contact</a></li>
+      </ul>
+    </div>
+    <div class="footer-col">
+      <h4>Legal</h4>
+      <ul>
+        <li><a href="#">Privacy Policy</a></li>
+        <li><a href="#">CDR Policy</a></li>
+        <li><a href="#">Terms of Service</a></li>
+        <li><a href="#">AFCA Complaints</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p>© 2025 bsave Pty Ltd. ABN XX XXX XXX XXX. AFCA Member. CDR Accredited.</p>
+    <p>bsave does not provide financial advice. Always review plan terms before switching.</p>
+  </div>
+</footer>
+
+<script>
+// ── CALCULATOR ──
+function calc() {
+  const hh   = +document.getElementById('hh').value;
+  const kw   = +document.getElementById('kw').value;
+  const bill = +document.getElementById('bill').value;
+
+  document.getElementById('hh-val').textContent   = hh + (hh === 1 ? ' person' : ' people');
+  document.getElementById('kw-val').textContent   = kw.toLocaleString() + ' kWh';
+  document.getElementById('bill-val').textContent = '$' + bill.toLocaleString();
+
+  const pct    = 0.14 + ((kw - 2000) / 18000) * 0.08;
+  const saving = Math.round(bill * pct / 25) * 25;
+  document.getElementById('calc-output').textContent = '$' + saving.toLocaleString();
+
+  ['hh','kw','bill'].forEach(id => {
+    const el  = document.getElementById(id);
+    const pct = ((el.value - el.min) / (el.max - el.min) * 100).toFixed(1) + '%';
+    el.style.background = `linear-gradient(90deg, var(--teal) ${pct}, var(--grey-100) ${pct})`;
+  });
+}
+calc();
+
+// ── FAQ ──
+function faq(btn) {
+  const item = btn.closest('.faq-item');
+  const open = item.classList.contains('open');
+  document.querySelectorAll('.faq-item.open').forEach(i => i.classList.remove('open'));
+  if (!open) item.classList.add('open');
+}
+
+// ── SCROLL REVEAL ──
+const io = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.style.opacity = '1';
+      e.target.style.transform = 'translateY(0)';
+      io.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.1 });
+
+document.querySelectorAll('.step, .sec-feat, .vision-card, .stat-item').forEach(el => {
+  el.style.opacity = '0';
+  el.style.transform = 'translateY(20px)';
+  el.style.transition = 'opacity .55s ease, transform .55s ease';
+  io.observe(el);
+});
+</script>
+
+</body>
+</html>
